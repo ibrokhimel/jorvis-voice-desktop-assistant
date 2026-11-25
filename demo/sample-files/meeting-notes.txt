@@ -1,0 +1,13 @@
+Weekly team sync - notes
+
+Attendees: Dana, Malik, Sofia, Jun
+
+1. Website relaunch moves to 12 December. Design review on Thursday.
+2. Malik to send the updated budget sheet by Friday.
+3. Customer survey: 214 responses so far; top request is a dark mode.
+4. Sofia raised the risk that the payment provider changes its API in January.
+
+Action items
+- Dana: book the usability test room.
+- Jun: draft the release notes.
+- Everyone: review the onboarding checklist.

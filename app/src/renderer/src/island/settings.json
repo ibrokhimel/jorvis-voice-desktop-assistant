@@ -1,0 +1,89 @@
+{
+  "default": {
+    "radius": 38,
+    "pillRadius": 18,
+    "smoothing": 1,
+    "shoulder": 24,
+    "stiffness": 580,
+    "damping": 24,
+    "jelly": 0.018,
+    "pinch": 0.01,
+    "rim": 0.9,
+    "rimLevel": 1.3,
+    "glow": 0,
+    "glowBlur": 8,
+    "brightness": 0.96,
+    "flow": 1.4,
+    "levelBoost": 0.8,
+    "palette": "siri",
+    "hoverSwell": 7,
+    "pressSquish": 11,
+    "follow": 2,
+    "pullLimitY": 40,
+    "pullLimitX": 30,
+    "pullUp": 12,
+    "rubber": 0.55,
+    "pullStiffness": 260,
+    "pullDamping": 11,
+    "neck": 0.25,
+    "contentFollow": 0.5,
+    "openAt": 0.5,
+    "fling": 700,
+    "stretchX": 0.7,
+    "panelAt": 150
+  },
+  "states": {
+    "idle": {
+      "glow": 0,
+      "flow": 0,
+      "brightness": 0,
+      "radius": 40,
+      "pillRadius": 18,
+      "shoulder": 5,
+      "smoothing": 1,
+      "rim": 0.5,
+      "rimLevel": 0,
+      "glowBlur": 4
+    },
+    "listening": {
+      "flow": 0.6
+    },
+    "thinking": {
+      "glow": 0.36,
+      "flow": 1.8,
+      "brightness": 0.9
+    },
+    "speaking": {
+      "flow": 0.7,
+      "radius": 48
+    },
+    "acting": {
+      "glow": 0.36,
+      "flow": 0.9,
+      "brightness": 0.9,
+      "pillRadius": 18,
+      "radius": 27
+    },
+    "confirm": {
+      "glow": 0.5,
+      "flow": 0.4,
+      "palette": "amber"
+    },
+    "error": {
+      "glow": 0.54,
+      "flow": 0.8,
+      "palette": "red",
+      "pillRadius": 18,
+      "radius": 30
+    },
+    "offline": {
+      "glow": 0,
+      "flow": 0.15,
+      "brightness": 0.6,
+      "palette": "grey",
+      "shoulder": 5,
+      "radius": 40,
+      "smoothing": 1
+    }
+  }
+}

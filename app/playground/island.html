@@ -1,0 +1,1225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Jorvis Island Playground</title>
+<style>
+  :root {
+    --bg: #0b0d14;
+    --panel: #12141d;
+    --line: #ffffff14;
+    --fg: #f5f5f7;
+    --fg-2: #a1a1aa;
+    --fg-3: #71717a;
+    --ok: #34d399;
+    --fail: #f87171;
+    --accent: #8b5cf6;
+    --level: 0;
+    font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); min-height: 100vh; display: grid; grid-template-columns: 1fr 320px; }
+  @media (max-width: 900px) { body { grid-template-columns: 1fr; } }
+
+  /* ---------- the fake screen ---------- */
+  .screen {
+    position: relative;
+    height: 100vh;
+    min-height: 620px;
+    overflow: hidden;
+    background:
+      radial-gradient(1200px 600px at 20% 110%, #2b2f55 0, transparent 60%),
+      radial-gradient(900px 500px at 90% 0%, #1d2a3f 0, transparent 60%),
+      linear-gradient(160deg, #1e2235, #0d0f18);
+  }
+  .stage { position: absolute; top: 0; left: 50%; width: 720px; height: 560px; transform: translateX(-50%); }
+  .stage canvas, .stage .body, .stage .content { position: absolute; inset: 0; width: 720px; height: 560px; }
+  #glow { filter: blur(var(--glow-blur, 18px)); opacity: 0; transition: opacity 0.35s ease; pointer-events: none; }
+  #liquid { pointer-events: none; }
+  .body { background: #000; pointer-events: none; }
+  .content { pointer-events: none; }
+  .pullhint { position: absolute; top: 0; left: 0; font-size: 12px; color: rgba(245,245,247,.85); background: #000; padding: 4px 10px; border-radius: 999px; line-height: 16px; opacity: 0; transition: opacity .15s ease; pointer-events: none; white-space: nowrap; z-index: 5; }
+  .pullhint.on { opacity: 1; }
+  .hint-bar { position: absolute; bottom: 18px; left: 0; right: 0; text-align: center; color: var(--fg-3); font-size: 12px; }
+
+  /* ---------- island content (mirrors the app) ---------- */
+  .card { position: absolute; top: 0; transform: translateX(-50%); transition: opacity .16s ease, filter .16s ease; }
+  .card.enter { opacity: 0; filter: blur(6px); }
+  .card.leave { opacity: 0; filter: blur(6px); }
+  .pill { height: 36px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 12px; color: var(--fg-2); font-weight: 500; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: conic-gradient(#3b82f6, #ec4899, #f97316, #3b82f6); }
+  .dot.off { background: #52525b; }
+  .exp { padding: 14px 16px 14px 14px; display: flex; flex-direction: column; gap: 12px; }
+  .hdr { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+  .orb { width: 40px; height: 40px; border-radius: 50%; background: #0b0b12; position: relative; overflow: hidden; flex: none;
+         transform: scale(calc(1 + var(--level) * 0.12)); }
+  .orb::before { content: ''; position: absolute; inset: -6px; background: var(--orb, conic-gradient(#3b82f6, #8b5cf6, #ec4899, #f97316, #3b82f6));
+         filter: blur(7px); animation: spin 5s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .ttl { flex: 1; min-width: 0; }
+  .lbl { font-size: 15px; font-weight: 600; }
+  .cap { font-size: 13px; line-height: 1.38; color: #d4d4d8; margin-top: 2px; }
+  .cap.dim { color: var(--fg-3); }
+  .btn { font: inherit; font-size: 12.5px; font-weight: 600; border: 0; border-radius: 999px; padding: 7px 12px; color: var(--fg);
+         background: #ffffff1a; display: inline-flex; align-items: center; gap: 6px; }
+  .btn.primary { background: #fff; color: #000; }
+  .sq { width: 8px; height: 8px; border-radius: 2px; background: currentColor; }
+  .sec { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 7px; }
+  .step { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #d4d4d8; animation: slide .32s cubic-bezier(.2,.9,.3,1.2) both; }
+  .step small { color: var(--fg-3); font-size: 12px; }
+  .ic { width: 13px; text-align: center; font-weight: 700; font-size: 12px; }
+  .ok { color: var(--ok); } .fail { color: var(--fail); }
+  .spin { width: 13px; height: 13px; border-radius: 50%; border: 2px solid #ffffff26; border-top-color: #a78bfa; animation: spin .8s linear infinite; }
+  @keyframes slide { from { opacity: 0; transform: translateX(-8px); } }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { font-size: 12px; background: #ffffff12; border-radius: 6px; padding: 3px 8px; color: #d4d4d8; }
+  .act { display: flex; align-items: center; gap: 8px; }
+  .act span { flex: 1; font-size: 12px; color: var(--fg-3); }
+  .err { color: #fecaca; font-size: 13px; }
+
+  /* ---------- pull-down panel (sheet) ----------
+     Layout after ChatGPT / Claude composers (plus left, talk-or-send right), iOS Control Center (round icon toggles),
+     iOS Live Activity cards (timer / file) and iMessage (right-aligned bubble for what you said). Icons: Lucide. */
+  .sheet { position: relative; pointer-events: auto; gap: 12px; }
+  .sheet svg { width: 16px; height: 16px; flex: none; }
+  .shead { display: flex; align-items: center; gap: 12px; min-height: 40px; }
+  .shead .lbl { display: flex; align-items: center; gap: 8px; }
+  .ybadge { font-size: 10.5px; font-weight: 700; letter-spacing: .02em; color: #1c1300; background: #fbbf24; border-radius: 999px; padding: 1px 7px; }
+  .ybadge[hidden] { display: none; }
+  .micsel { all: unset; cursor: pointer; position: relative; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--fg-3); margin-top: 1px; }
+  .micsel svg { width: 12px; height: 12px; } .micsel:hover { color: #e4e4e7; }
+  .ibtns { display: flex; gap: 2px; }
+  .ibtn { all: unset; cursor: pointer; position: relative; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: #a1a1aa;
+          transition: background .15s ease, color .15s ease, transform .15s ease; }
+  .ibtn svg { width: 18px; height: 18px; }
+  .ibtn:hover { background: #ffffff1a; color: #fff; } .ibtn:active { transform: scale(.9); }
+  .ibtn.on { background: #fff; color: #000; }
+  .ibtn.warn.on { background: #fbbf24; color: #1c1300; }
+  .ibtn.sm { width: 26px; height: 26px; } .ibtn.sm svg { width: 14px; height: 14px; }
+  .ibtn.play { color: #a78bfa; animation: pulse 0.6s ease-in-out 2; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  [data-tip]:hover::after { content: attr(data-tip); position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); white-space: nowrap;
+          font-size: 11px; font-weight: 500; color: #f4f4f5; background: #27272a; padding: 3px 8px; border-radius: 6px; z-index: 6; pointer-events: none; }
+  .ibtns [data-tip]:last-child:hover::after, .micsel[data-tip]:hover::after { transform: none; }
+  .ibtns [data-tip]:last-child:hover::after { left: auto; right: 0; }
+  .micsel[data-tip]:hover::after { left: 0; }
+  .strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; } .strip:empty { display: none; }
+  .tcard { display: flex; align-items: center; gap: 10px; background: #ffffff0f; border-radius: 16px; padding: 8px 8px 8px 10px; min-width: 0; }
+  .tcard .ti { width: 32px; height: 32px; border-radius: 50%; background: #8b5cf626; color: #c4b5fd; display: grid; place-items: center; flex: none; }
+  .tcard.file .ti { background: #3b82f626; color: #93c5fd; }
+  .tcard .tx { min-width: 0; flex: 1; }
+  .tcard b { display: block; font-size: 13.5px; font-weight: 600; color: #fff; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tcard small { display: block; font-size: 11.5px; color: var(--fg-3); }
+  .sheet-list { max-height: 190px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; padding: 2px 6px 2px 0; scrollbar-width: thin; scrollbar-color: #ffffff30 transparent; }
+  .sheet-list:empty::before { content: 'New session. Nothing said yet.'; color: var(--fg-3); font-size: 12.5px; }
+  .turn { display: flex; flex-direction: column; gap: 6px; animation: slide .3s cubic-bezier(.2,.9,.3,1.2) both; }
+  .ub { align-self: flex-end; max-width: 82%; background: #ffffff16; color: #e4e4e7; font-size: 13px; line-height: 1.35; padding: 7px 12px; border-radius: 16px 16px 4px 16px; }
+  .used { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--fg-3); }
+  .used svg { width: 12px; height: 12px; color: #4ade80; }
+  .jv { font-size: 13.5px; line-height: 1.42; color: #f5f5f7; font-weight: 500; }
+  .tools { display: flex; gap: 2px; margin: -2px 0 0 -6px; opacity: 0; transition: opacity .15s ease; }
+  .turn:hover .tools { opacity: 1; }
+  .sug { all: unset; cursor: pointer; align-self: flex-start; display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: #d4d4d8; padding: 6px 12px 6px 10px;
+         border-radius: 999px; box-shadow: inset 0 0 0 1px #ffffff1f; transition: background .15s ease; }
+  .sug svg { color: #c4b5fd; } .sug:hover { background: #ffffff10; }
+  .comp { display: flex; align-items: center; gap: 4px; background: #ffffff12; border-radius: 999px; padding: 5px; box-shadow: inset 0 0 0 1px transparent; transition: box-shadow .15s ease; }
+  .comp:focus-within { box-shadow: inset 0 0 0 1px #ffffff40; }
+  .comp input:not([type=file]) { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--fg); font: inherit; font-size: 14px; padding: 6px 4px; }
+  .comp input::placeholder { color: var(--fg-3); }
+  .cbtn { all: unset; cursor: pointer; position: relative; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: #d4d4d8; flex: none;
+          transition: background .15s ease, transform .15s ease; }
+  .cbtn svg { width: 18px; height: 18px; } .cbtn:hover { background: #ffffff1a; } .cbtn:active { transform: scale(.92); }
+  .cbtn.send { background: #fff; color: #000; } .cbtn.send:hover { background: #e4e4e7; }
+  .comp:not(.has) .send, .comp.has .dictate { display: none; }
+  .dropov { position: absolute; inset: -4px; border-radius: 30px; border: 1.5px dashed #8b5cf6; background: #000000d9; display: none; place-items: center;
+            color: #ddd6fe; font-size: 13px; z-index: 4; pointer-events: none; }
+  .sheet.drop .dropov { display: grid; }
+
+  /* ---------- captions prototype ---------- */
+  .uline { font-size: var(--u-size, 12.5px); color: rgba(245, 245, 247, var(--u-op, .45)); white-space: nowrap; overflow: hidden;
+           text-overflow: ellipsis; line-height: 1.3; margin-bottom: 3px; }
+  .uline:empty { display: none; }
+  .cmain { position: relative; font-size: var(--c-size, 15px); line-height: var(--c-lh, 1.35); font-weight: 500; color: #f5f5f7; }
+  .unit { display: block; transition: opacity var(--c-fade, 160ms) ease, transform var(--c-fade, 160ms) ease, filter var(--c-fade, 160ms) ease; }
+  .unit.in { opacity: 0; transform: translateY(var(--c-slide, 6px)); filter: blur(3px); }
+  .unit.out { position: absolute; left: 0; right: 0; top: 0; opacity: 0; transform: translateY(calc(-1 * var(--c-slide, 6px))); filter: blur(4px); }
+  .unit.cut { opacity: 0; filter: blur(3px); transition-duration: .45s; }
+  .w.truth { text-decoration: underline 2px #f97316; text-underline-offset: 3px; }
+  .live { color: #f5f5f7; }
+  .hintline { display: block; font-size: 12.5px; font-weight: 400; color: var(--fg-3); }
+  .shimmer { background: linear-gradient(90deg, #71717a 0%, #f5f5f7 45%, #71717a 90%); background-size: 220% 100%;
+             -webkit-background-clip: text; background-clip: text; color: transparent; animation: shim 1.5s linear infinite; }
+  @keyframes shim { from { background-position: 110% 0; } to { background-position: -110% 0; } }
+  .hbtn:empty { display: none; }
+  .debug { position: absolute; left: 16px; bottom: 40px; font: 11px/1.5 ui-monospace, Consolas, monospace; color: var(--fg-3); white-space: pre; pointer-events: none; }
+  .row select { font: inherit; font-size: 12px; background: #ffffff0d; color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 6px; width: 100%; }
+  .row button.go { background: #8b5cf633; border-color: #8b5cf6; }
+
+  /* ---------- control panel ---------- */
+  aside { background: var(--panel); border-left: 1px solid var(--line); padding: 18px 16px; overflow-y: auto; height: 100vh; font-size: 13px; }
+  aside h1 { font-size: 15px; margin: 0 0 4px; }
+  aside p { color: var(--fg-3); margin: 0 0 14px; font-size: 12px; line-height: 1.4; }
+  aside h2 { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--fg-3); margin: 18px 0 8px; }
+  .phases { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .phases button, .row button { font: inherit; font-size: 12px; background: #ffffff0d; color: var(--fg); border: 1px solid var(--line);
+         border-radius: 8px; padding: 7px 8px; cursor: pointer; }
+  .phases button.on { background: #8b5cf633; border-color: #8b5cf6; }
+  label.s { display: grid; grid-template-columns: 1fr auto 44px; gap: 2px 6px; margin-bottom: 9px; color: var(--fg-2); align-items: center; }
+  label.s .rs { font: inherit; font-size: 12px; background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0 2px; visibility: hidden; }
+  label.s.over .rs { visibility: visible; }
+  label.s.over .nm { color: var(--fg); }
+  label.s.over .nm::before { content: '\2022  '; color: var(--accent); }
+  .nm[data-n]:not([data-n=''])::after { content: ' \00b7  ' attr(data-n); color: var(--fg-3); font-size: 11px; }
+  label.s.sel { grid-template-columns: 1fr auto 80px; }
+  label.s select { grid-column: 3; font: inherit; font-size: 12px; background: #ffffff0d; color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 3px 2px; width: 80px; }
+  .scopes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+  .scopes button { font: inherit; font-size: 11.5px; background: #ffffff0d; color: var(--fg-2); border: 1px solid var(--line); border-radius: 7px; padding: 6px 4px; cursor: pointer; position: relative; }
+  .scopes button.def { grid-column: 1 / -1; }
+  .scopes button.on { background: #8b5cf633; border-color: #8b5cf6; color: var(--fg); }
+  .scopes button[data-n]:not([data-n='0'])::after { content: attr(data-n); position: absolute; top: -5px; right: -4px; font-size: 10px; min-width: 15px; height: 15px; line-height: 15px; border-radius: 8px; background: var(--accent); color: #fff; }
+  .note { margin: 8px 0 0 !important; }
+  label.s input { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); }
+  label.s output { text-align: right; font-size: 12px; color: var(--fg); font-variant-numeric: tabular-nums; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .check { display: flex; gap: 8px; align-items: center; color: var(--fg-2); margin: 6px 0; }
+</style>
+</head>
+<body>
+<main class="screen" id="screen">
+  <div class="stage" id="stage">
+    <canvas id="glow"></canvas>
+    <canvas id="liquid"></canvas>
+    <div class="body" id="body"></div>
+    <div class="content" id="content"></div>
+    <div class="pullhint" id="pullhint"></div>
+  </div>
+  <div class="debug" id="debug"></div>
+  <div class="hint-bar">Hover, press, click or pull the island (short pull down = last reply, long pull = panel, flick up = close one level) · keys 1–8 switch states · Space = hold to talk</div>
+</main>
+
+<aside>
+  <h1>Jorvis island playground</h1>
+  <p>Shape = G² squircle (Figma corner smoothing) with concave shoulders. Colour = WebGL liquid. Size = springs with jelly.</p>
+
+  <h2>State</h2>
+  <div class="phases" id="phases"></div>
+  <label class="check"><input type="checkbox" id="auto" /> Auto-cycle states</label>
+  <label class="check"><input type="checkbox" id="mic" /> Use microphone level</label>
+
+  <h2>Conversation (captions)</h2>
+  <div class="row"><select id="reply"></select></div>
+  <div class="row"><button id="run" class="go">&#9654; Run conversation</button><button id="interrupt">Interrupt (barge-in)</button></div>
+
+  <h2>Settings for</h2>
+  <div class="scopes" id="scopes"></div>
+  <p class="note" id="scope-note"></p>
+
+  <h2>Shape</h2>
+  <div id="g-shape"></div>
+  <h2>Spring &amp; jelly</h2>
+  <div id="g-spring"></div>
+  <h2>Liquid &amp; glow</h2>
+  <div id="g-liquid"></div>
+  <h2>Captions</h2>
+  <div id="g-captions"></div>
+  <h2>Interaction</h2>
+  <div id="g-touch"></div>
+  <h2>Pull (drag the island)</h2>
+  <div id="g-pull"></div>
+
+  <div class="row">
+    <button id="copy">Copy settings JSON</button>
+    <button id="reset-scope">Reset this scope</button>
+    <button id="reset">Reset everything</button>
+  </div>
+</aside>
+
+<script>
+'use strict'
+// surface script errors (also handy in headless checks)
+// #tick=timer drives frames with a timer (headless browsers barely run requestAnimationFrame)
+const nextFrame = (f) => location.hash.includes('tick=timer') ? setTimeout(() => f(performance.now()), 16) : requestAnimationFrame(f)
+window.addEventListener('error', (e) => { document.title = 'ERR ' + e.message + ' @' + e.lineno })
+/* ================================================================ settings */
+// One "default" group used by every state + optional per-state overrides (CFG.states[phase][key]).
+const DEFAULTS = {
+  radius: 32, pillRadius: 18, smoothing: 0.6, shoulder: 14,
+  stiffness: 380, damping: 24, jelly: 0.018, pinch: 0.010,
+  rim: 2, rimLevel: 2.0, glow: 0.45, glowBlur: 18, brightness: 1, flow: 1.0, levelBoost: 1.0, palette: 'siri',
+  hoverSwell: 6, pressSquish: 8, follow: 1.0,
+  pullLimitY: 40, pullLimitX: 30, pullUp: 12, rubber: 0.55, pullStiffness: 260, pullDamping: 11,
+  panelAt: 150, neck: 0.25, stretchX: 0.7, contentFollow: 0.5, openAt: 0.5, fling: 700,
+  captions: 'karaoke', speechRate: 14, bufferAhead: 1.5, textLead: 0.4, softEdge: 6, dimText: 0.35,
+  capSize: 15, capLine: 1.35, userSize: 12.5, userOpacity: 0.45, sentFade: 160, sentSlide: 6, maxLines: 3,
+  lingerBase: 3, lingerCps: 15, lingerMax: 12, truth: 'off',
+}
+const SEED = {
+  idle:      { glow: 0, flow: 0.25, brightness: 0.45 },
+  listening: { flow: 0.6 },
+  thinking:  { glow: 0.36, flow: 1.8, brightness: 0.9 },
+  speaking:  { flow: 0.7 },
+  acting:    { glow: 0.36, flow: 0.9, brightness: 0.9 },
+  confirm:   { glow: 0.5, flow: 0.4, palette: 'amber' },
+  error:     { glow: 0.54, flow: 0.8, palette: 'red' },
+  offline:   { glow: 0, flow: 0.15, brightness: 0.6, palette: 'grey' },
+}
+const SLIDERS = {
+  'g-shape': [['radius', 'Expanded radius', 12, 48, 1], ['pillRadius', 'Pill radius', 8, 18, 1],
+              ['smoothing', 'Corner smoothing', 0, 1, 0.01], ['shoulder', 'Shoulder radius', 0, 24, 1]],
+  'g-spring': [['stiffness', 'Stiffness', 100, 900, 10], ['damping', 'Damping', 8, 60, 1],
+               ['jelly', 'Jelly (bottom bulge)', 0, 0.05, 0.001], ['pinch', 'Side pinch', 0, 0.03, 0.001]],
+  'g-liquid': [['palette', 'Colours', ['siri', 'amber', 'red', 'grey']], ['brightness', 'Brightness', 0, 1.5, 0.01],
+               ['rim', 'Rim width', 0.5, 4, 0.1], ['rimLevel', 'Rim + voice', 0, 5, 0.1], ['glow', 'Glow strength', 0, 1, 0.01],
+               ['glowBlur', 'Glow blur', 4, 40, 1], ['flow', 'Flow speed', 0, 3, 0.05], ['levelBoost', 'Voice reactivity', 0, 2, 0.05]],
+  'g-captions': [['captions', 'Reply style', ['karaoke', 'sentence']], ['softEdge', 'Karaoke soft edge (chars)', 0, 20, 1],
+                 ['dimText', 'Upcoming words opacity', 0, 0.9, 0.01], ['capSize', 'Reply font px', 12, 20, 0.5], ['capLine', 'Line height', 1.1, 1.7, 0.01],
+                 ['maxLines', 'Max lines', 1, 4, 1], ['sentFade', 'Sentence change ms', 60, 500, 10], ['sentSlide', 'Sentence slide px', 0, 16, 1],
+                 ['userSize', 'Your words font px', 10, 15, 0.5], ['userOpacity', 'Your words opacity', 0.15, 0.9, 0.01],
+                 ['lingerBase', 'Linger base s', 0, 8, 0.5], ['lingerCps', 'Linger reading chars/s', 6, 30, 1], ['lingerMax', 'Linger max s', 2, 20, 1],
+                 ['speechRate', 'Sim: speech chars/s', 8, 24, 0.5], ['bufferAhead', 'Sim: audio buffered s', 0, 4, 0.1],
+                 ['textLead', 'Sim: text ahead of audio s', -1, 3, 0.1], ['truth', 'Debug: show true spoken word', ['off', 'on']]],
+  'g-pull': [['pullLimitY', 'Pull limit down px', 10, 90, 1], ['pullLimitX', 'Pull limit sideways px', 0, 70, 1],
+             ['pullUp', 'Pull limit up px', 0, 30, 1], ['rubber', 'Rubber band (resistance)', 0.2, 1.5, 0.01],
+             ['pullStiffness', 'Return stiffness', 80, 900, 10], ['pullDamping', 'Return damping (low = wobbly)', 3, 60, 0.5],
+             ['neck', 'Narrows when pulled', 0, 0.8, 0.01], ['stretchX', 'Sideways stretch per px', 0, 1.5, 0.01],
+             ['contentFollow', 'Content follows pull', 0, 1, 0.01], ['openAt', 'Open threshold (of limit)', 0.3, 1, 0.01],
+             ['fling', 'Fling speed px/s', 200, 2000, 10], ['panelAt', 'Long pull for panel (px of mouse travel)', 80, 320, 5]],
+  'g-touch': [['hoverSwell', 'Hover swell px', 0, 16, 1], ['pressSquish', 'Press squish px', 0, 20, 1], ['follow', 'Liquid follows cursor', 0, 2, 0.05]],
+}
+const STORE = 'jorvis-island-v2'
+const clone = (o) => JSON.parse(JSON.stringify(o))
+let CFG = { default: { ...DEFAULTS }, states: clone(SEED) }
+try {
+  const saved = JSON.parse(localStorage.getItem(STORE) || 'null')
+  if (saved && saved.default) CFG = { default: { ...DEFAULTS, ...saved.default }, states: saved.states || {} }
+} catch {}
+const save = () => { try { localStorage.setItem(STORE, JSON.stringify(CFG)) } catch {} }
+let S = { ...CFG.default }          // effective settings for the state on screen
+let scope = 'default'               // what the panel is editing
+function recompute() { S = { ...CFG.default, ...(CFG.states[phase] || {}) } }
+const valueIn = (key) => scope === 'default' ? CFG.default[key] : (CFG.states[scope]?.[key] ?? CFG.default[key])
+const isOver = (key) => scope !== 'default' && !!CFG.states[scope] && key in CFG.states[scope]
+function changed() { save(); recompute(); relayout(); refreshPanel() }
+function setValue(key, v) { if (scope === 'default') CFG.default[key] = v; else (CFG.states[scope] ||= {})[key] = v; changed() }
+function clearValue(key) { if (scope !== 'default' && CFG.states[scope]) { delete CFG.states[scope][key]; changed() } }
+
+const controls = []
+function buildPanel() {
+  const sc = document.getElementById('scopes')
+  for (const id of ['default', ...ORDER]) {
+    const b = document.createElement('button')
+    b.dataset.s = id
+    b.textContent = id === 'default' ? 'Default (all states)' : id
+    if (id === 'default') b.className = 'def'
+    b.onclick = () => { scope = id; if (id !== 'default') { flowTimers.forEach(clearTimeout); setPhase(id) } refreshPanel() }
+    sc.appendChild(b)
+  }
+  for (const [gid, list] of Object.entries(SLIDERS)) {
+    const g = document.getElementById(gid)
+    for (const [key, label, min, max, step] of list) {
+      const isSelect = Array.isArray(min)
+      const l = document.createElement('label'); l.className = isSelect ? 's sel' : 's'
+      l.innerHTML = `<span class="nm">${label}</span><button class="rs" title="Use the default value">&#8634;</button>` +
+        (isSelect ? `<select>${min.map((o) => `<option>${o}</option>`).join('')}</select>`
+                  : `<output></output><input type="range" min="${min}" max="${max}" step="${step}">`)
+      const inp = l.querySelector('input, select'), out = l.querySelector('output')
+      inp.addEventListener(isSelect ? 'change' : 'input', () => setValue(key, isSelect ? inp.value : parseFloat(inp.value)))
+      l.querySelector('.rs').addEventListener('click', (e) => { e.preventDefault(); clearValue(key) })
+      controls.push({ key, l, inp, out })
+      g.appendChild(l)
+    }
+  }
+  document.getElementById('copy').onclick = () => navigator.clipboard?.writeText(JSON.stringify(CFG, null, 2))
+  document.getElementById('reset-scope').onclick = () => {
+    if (scope === 'default') CFG.default = { ...DEFAULTS }; else CFG.states[scope] = clone(SEED[scope] || {})
+    changed()
+  }
+  document.getElementById('reset').onclick = () => { CFG = { default: { ...DEFAULTS }, states: clone(SEED) }; changed() }
+  refreshPanel()
+}
+function refreshPanel() {
+  document.querySelectorAll('#scopes button').forEach((b) => {
+    b.classList.toggle('on', b.dataset.s === scope)
+    if (b.dataset.s !== 'default') b.dataset.n = Object.keys(CFG.states[b.dataset.s] || {}).length
+  })
+  document.getElementById('scope-note').textContent = scope === 'default'
+    ? 'Editing the default used by every state. A state’s own value wins over the default.'
+    : `Editing “${scope}” only. • = this state overrides the default; ↺ goes back to the default.`
+  for (const c of controls) {
+    const v = valueIn(c.key)
+    c.inp.value = v
+    if (c.out) c.out.textContent = v
+    c.l.classList.toggle('over', isOver(c.key))
+    const n = ORDER.filter((p) => CFG.states[p] && c.key in CFG.states[p]).length
+    c.l.querySelector('.nm').dataset.n = scope === 'default' && n ? `${n} state${n > 1 ? 's' : ''} differ` : ''
+  }
+}
+
+/* ================================================================ squircle path */
+// Figma-style corner smoothing (figma-squircle algorithm). Returns the bottom corner parameters.
+function corner(R, sm, budget) {
+  let p = (1 + sm) * R
+  if (p > budget) { sm = Math.max(0, Math.min(budget / R - 1, 1)); p = Math.min(p, budget); R = Math.min(R, budget) }
+  const rad = Math.PI / 180
+  const am = 90 * (1 - sm)
+  const arc = Math.sin((am / 2) * rad) * R * Math.SQRT2
+  const al = (90 - am) / 2
+  const p34 = R * Math.tan((al / 2) * rad)
+  const be = 45 * sm
+  const c = p34 * Math.cos(be * rad)
+  const d = c * Math.tan(be * rad)
+  const b = (p - arc - c - d) / 3
+  const a = 2 * b
+  return { p, R, arc, a, b, c, d }
+}
+const f = (n) => Math.round(n * 100) / 100
+/** Island outline: flat top on the screen edge, concave shoulders, G² bottom corners, optional jelly. */
+function islandPath(ox, w, h, r, sm, sh, bulge = 0, pinch = 0, lean = 0) {
+  w = Math.max(w, 2 * sh + 4); h = Math.max(h, sh + 4)
+  const k = corner(Math.max(r, 0.5), sm, Math.max(1, Math.min(w / 2, h - sh)))
+  const { p, R, arc, a, b, c, d } = k
+  const x0 = ox + sh, x1 = ox + sh + w, Wr = ox + w + 2 * sh
+  const yS = sh, yC = h - p, third = (yC - yS) / 3
+  const L = (x1 - p) - (x0 + p)
+  const P = (x, y) => `${f(x + lean * Math.max(0, y) / h)} ${f(y)}`
+  return [
+    `M ${f(ox)} 0 L ${f(Wr)} 0`,
+    `A ${f(sh)} ${f(sh)} 0 0 0 ${P(x1, yS)}`,
+    `C ${P(x1 - pinch, yS + third)} ${P(x1 - pinch, yS + 2 * third)} ${P(x1, yC)}`,
+    `C ${P(x1, h - p + a)} ${P(x1, h - p + a + b)} ${P(x1 - d, h - p + a + b + c)}`,
+    `A ${f(R)} ${f(R)} 0 0 1 ${P(x1 - d - arc, h - p + a + b + c + arc)}`,
+    `C ${P(x1 - d - arc - c, h)} ${P(x1 - p + a, h)} ${P(x1 - p, h)}`,
+    `C ${P(x1 - p - L / 3, h + bulge)} ${P(x0 + p + L / 3, h + bulge)} ${P(x0 + p, h)}`,
+    `C ${P(x0 + p - a, h)} ${P(x0 + p - a - b, h)} ${P(x0 + d + arc, h - d)}`,
+    `A ${f(R)} ${f(R)} 0 0 1 ${P(x0 + d, h - d - arc)}`,
+    `C ${P(x0, h - p + a + b)} ${P(x0, h - p + a)} ${P(x0, yC)}`,
+    `C ${P(x0 + pinch, yS + 2 * third)} ${P(x0 + pinch, yS + third)} ${P(x0, yS)}`,
+    `A ${f(sh)} ${f(sh)} 0 0 0 ${f(ox)} 0 Z`,
+  ].join(' ')
+}
+
+/* ================================================================ springs */
+class Spring {
+  constructor(v) { this.x = v; this.v = 0; this.target = v }
+  step(dt, k, c) {
+    // semi-implicit Euler with sub-steps: stable for stiff springs
+    const n = Math.ceil(dt / (1 / 240))
+    const h = dt / n
+    for (let i = 0; i < n; i++) {
+      const a = -k * (this.x - this.target) - c * this.v
+      this.v += a * h
+      this.x += this.v * h
+    }
+  }
+  get settled() { return Math.abs(this.v) < 0.01 && Math.abs(this.x - this.target) < 0.01 }
+}
+
+/* ================================================================ phases */
+const PAL = {
+  siri:  ['#3b82f6', '#8b5cf6', '#ec4899', '#f97316'],
+  amber: ['#f59e0b', '#fbbf24', '#f97316', '#fb923c'],
+  red:   ['#ef4444', '#f97316', '#e11d48', '#f43f5e'],
+  grey:  ['#52525b', '#71717a', '#3f3f46', '#a1a1aa'],
+}
+// glow = multiplier of S.glow, speed = multiplier of S.flow, voice = which level drives the edge
+const PHASES = {   // which level drives the edge; everything else lives in the settings
+  idle: { voice: null }, listening: { voice: 'user' }, thinking: { voice: null }, speaking: { voice: 'jorvis' },
+  acting: { voice: null }, confirm: { voice: 'heart' }, error: { voice: null }, offline: { voice: null },
+}
+const ORDER = Object.keys(PHASES)
+
+const ORB = {
+  siri: 'conic-gradient(#3b82f6,#8b5cf6,#ec4899,#f97316,#3b82f6)',
+  amber: 'conic-gradient(#f59e0b,#fbbf24,#f97316,#f59e0b)',
+  red: 'conic-gradient(#ef4444,#f97316,#e11d48,#ef4444)',
+  grey: 'conic-gradient(#52525b,#71717a,#3f3f46,#52525b)',
+}
+function hdr(label, cap, capDim, right = '') {
+  return `<div class="hdr"><div class="orb"></div><div class="ttl"><div class="lbl">${label}</div>` +
+    (cap ? `<div class="cap ${capDim ? 'dim' : ''}">${cap}</div>` : '') + `</div>${right}</div>`
+}
+const STOP = `<button class="btn"><span class="sq"></span>Stop</button>`
+let stepsDone = 0
+function contentFor(ph) {
+  switch (ph) {
+    case 'idle': return { pill: true, html: `<div class="pill"><span class="dot"></span>F8</div>` }
+    case 'offline': return { pill: true, html: `<div class="pill"><span class="dot off"></span>Offline</div>` }
+    case 'listening': return { html: `<div class="exp">${hdr('Listening…', '“Open Downloads and find the most recent PDF”')}</div>` }
+    case 'thinking': return { html: `<div class="exp">${hdr('Thinking…', '“Read the Q3 report and summarise it”')}</div>` }
+    case 'speaking': return { html: `<div class="exp">${hdr('Jorvis', 'The newest PDF in Downloads is the Q3 report, saved yesterday. Want a summary?', false, STOP)}</div>` }
+    case 'acting': {
+      const steps = [['Find files', '11 files'], ['Create folders', 'Documents, Images, Data'], ['Organize Sample files', 'Moved 11/11']]
+      const rows = steps.slice(0, Math.min(stepsDone + 1, 3)).map(([t, d], i) =>
+        i < stepsDone ? `<div class="step"><span class="ic ok">✓</span>${t}<small>${d}</small></div>`
+                      : `<div class="step"><span class="spin"></span>${t}<small>working…</small></div>`).join('')
+      return { html: `<div class="exp">${hdr(stepsDone >= 3 ? 'Done' : 'Organize Sample files', 'Okay, sorting the sample files into folders.', false, STOP)}<div class="sec">${rows}</div></div>` }
+    }
+    case 'confirm': return { html: `<div class="exp">${hdr('Needs your OK', 'Move 2 items to the Recycle Bin?')}<div class="sec"><div class="chips"><span class="chip">old-draft.txt</span><span class="chip">duplicate-photo.png</span></div><div class="act"><span>Say “yes” or “no”</span><button class="btn">No</button><button class="btn primary">Yes</button></div></div></div>` }
+    case 'error': return { html: `<div class="exp">${hdr('Something went wrong', 'I couldn’t find a file called budget-2025 in Documents.')}<div class="sec"><div class="err">Try “find budget files in Downloads” instead.</div><div class="step"><span class="ic fail">✕</span>Find files<small>no match</small></div></div></div>` }
+  }
+}
+
+/* ================================================================ WebGL liquid */
+const STAGE_W = 720, STAGE_H = 560
+const dpr = Math.min(2, window.devicePixelRatio || 1)
+const glCanvas = document.getElementById('liquid')
+const glowCanvas = document.getElementById('glow')
+for (const c of [glCanvas, glowCanvas]) { c.width = STAGE_W * dpr; c.height = STAGE_H * dpr }
+const glowCtx = glowCanvas.getContext('2d')
+const gl = glCanvas.getContext('webgl', { premultipliedAlpha: false, preserveDrawingBuffer: true, antialias: false })
+
+const FRAG = `
+precision highp float;
+uniform vec2 res; uniform float t; uniform float level; uniform float dim; uniform float reveal;
+uniform vec3 c0; uniform vec3 c1; uniform vec3 c2; uniform vec3 c3;
+uniform vec2 mouse; uniform float hover;
+vec2 hash(vec2 p){ p = vec2(dot(p,vec2(127.1,311.7)), dot(p,vec2(269.5,183.3))); return -1.0 + 2.0*fract(sin(p)*43758.5453123); }
+float noise(vec2 p){
+  vec2 i = floor(p), f = fract(p); vec2 u = f*f*(3.0-2.0*f);
+  return mix(mix(dot(hash(i+vec2(0,0)),f-vec2(0,0)), dot(hash(i+vec2(1,0)),f-vec2(1,0)),u.x),
+             mix(dot(hash(i+vec2(0,1)),f-vec2(0,1)), dot(hash(i+vec2(1,1)),f-vec2(1,1)),u.x),u.y);
+}
+float fbm(vec2 p){ float v=0.0, a=0.5; for(int i=0;i<5;i++){ v+=a*noise(p); p=p*2.03+vec2(1.7,9.2); a*=0.5; } return v; }
+float cw(float s, float i){ float d = abs(s - i); d = min(d, 4.0 - d); return max(0.0, 1.0 - d); }
+vec3 pal(float k){ float s = fract(k)*4.0; return c0*cw(s,0.0) + c1*cw(s,1.0) + c2*cw(s,2.0) + c3*cw(s,3.0); }
+void main(){
+  vec2 px = vec2(gl_FragCoord.x, res.y - gl_FragCoord.y);     // top-left origin, device px
+  vec2 p = px / res.y * 2.2;
+  vec2 q = vec2(fbm(p + vec2(0.0, t*0.35)), fbm(p + vec2(5.2, 1.3) - t*0.28));
+  vec2 r = vec2(fbm(p + 3.0*q + vec2(1.7, 9.2) + t*0.22), fbm(p + 3.0*q + vec2(8.3, 2.8) - t*0.18));
+  float fl = fbm(p + 2.6*r);
+  // follow the cursor: the liquid is pulled and brightened toward it
+  vec2 m = mouse - px; float md = length(m) / res.y;
+  float pull = exp(-md*md*18.0) * hover;
+  float k = fl*1.6 + p.x*0.18 + t*0.06 + pull*0.35;
+  vec3 col = pal(k);
+  col = mix(col, vec3(1.0), pull*0.25);
+  float bright = (0.9 + 0.7*fl + 0.5*level) * dim;
+  // liquid pours down from the screen edge when a state starts
+  float y = px.y / res.y;
+  float pour = smoothstep(reveal + 0.08, reveal - 0.08, y * 1.0);
+  gl_FragColor = vec4(col * bright * pour, 1.0);
+}`
+const VERT = `attribute vec2 a; void main(){ gl_Position = vec4(a,0.,1.); }`
+let U = {}
+let glOK = !!gl
+if (gl) {
+  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { console.error(gl.getShaderInfoLog(s)); glOK = false } return s }
+  const prog = gl.createProgram()
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, VERT)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FRAG)); gl.linkProgram(prog)
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { console.error(gl.getProgramInfoLog(prog)); glOK = false }
+  gl.useProgram(prog)
+  const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf)
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW)
+  const loc = gl.getAttribLocation(prog, 'a'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
+  for (const n of ['res', 't', 'level', 'dim', 'reveal', 'c0', 'c1', 'c2', 'c3', 'mouse', 'hover']) U[n] = gl.getUniformLocation(prog, n)
+}
+if (!glOK) glCanvas.style.background = 'conic-gradient(from 90deg at 50% 0, #3b82f6, #8b5cf6, #ec4899, #f97316, #3b82f6)'
+const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
+
+/* ================================================================ state */
+const W = { w: new Spring(148), h: new Spring(36), r: new Spring(18), x: new Spring(0) }
+let phase = 'idle'
+let liquidT = 0
+let pourT = 1
+let hover = 0, hoverS = new Spring(0), press = new Spring(0)
+let mouse = [0, 0]
+let pal = PAL.siri.map(hex), palTarget = pal
+let dimS = new Spring(0.45), glowS = new Spring(0), speedS = new Spring(0.25)
+let level = 0
+let micAnalyser = null, micBuf = null
+const content = document.getElementById('content')
+const body = document.getElementById('body')
+let card = null, cardSpec = null
+let mode = 'none'            // 'none' | 'peek' | 'panel'
+
+function measure(spec) {
+  const probe = document.createElement('div')
+  probe.className = 'card'
+  probe.style.cssText = `visibility:hidden;left:-9999px;width:${spec.pill ? 148 : 470}px`
+  probe.innerHTML = spec.html
+  content.appendChild(probe)
+  const h = spec.pill ? 36 : probe.offsetHeight
+  probe.remove()
+  return { w: spec.pill ? 148 : 470, h }
+}
+
+function setPhase(ph, { keepCard = false, noSwap = false } = {}) {
+  const prev = phase
+  mode = 'none'
+  phase = ph
+  document.querySelectorAll('#phases button').forEach((b) => b.classList.toggle('on', b.dataset.p === ph))
+  recompute()
+  if (scope !== 'default' && !document.getElementById('auto').checked) scope = ph
+  if (controls.length) refreshPanel()
+  applyPalette()
+  if (prev !== ph) pourT = 0
+  if (ph === 'error' && prev !== 'error') W.x.v = -520        // one quick head-shake
+  if (ph === 'acting' && prev !== 'acting') { stepsDone = 0; tickSteps() }
+  if (!noSwap) swapCard(contentFor(ph), keepCard)
+}
+
+function swapCard(spec, inPlace) {
+  const size = measure(spec)
+  if (inPlace && card) {
+    card.innerHTML = spec.html
+  } else {
+    if (card) { const old = card; old.classList.add('leave'); setTimeout(() => old.remove(), 170) }
+    card = document.createElement('div')
+    card.className = 'card enter'
+    card.style.width = size.w + 'px'
+    card.innerHTML = spec.html
+    content.appendChild(card)
+    // let the shape lead; content follows once the morph is underway
+    setTimeout(() => card && card.classList.remove('enter'), 140)
+  }
+  cardSpec = spec
+  W.w.target = size.w
+  W.h.target = size.h
+  W.r.target = spec.pill ? S.pillRadius : S.radius
+}
+
+let stepTimer = 0
+function tickSteps() {
+  clearTimeout(stepTimer)
+  if (phase !== 'acting' || stepsDone >= 3) return
+  stepTimer = setTimeout(() => {
+    if (phase !== 'acting') return
+    stepsDone++
+    W.h.v += 120                                                  // little bounce on every completed step
+    swapCard(contentFor('acting'), true)
+    tickSteps()
+  }, 1100)
+}
+
+function applyPalette() {
+  palTarget = (PAL[S.palette] || PAL.siri).map(hex)
+  document.documentElement.style.setProperty('--orb', ORB[S.palette] || ORB.siri)
+}
+function relayout() { applyCaptionVars(); if (cardSpec && !conv.active) swapCard(cardSpec, true); applyPalette(); document.documentElement.style.setProperty('--glow-blur', S.glowBlur + 'px') }
+
+/* ================================================================ interaction */
+const stage = document.getElementById('stage')
+const cx = STAGE_W / 2
+function inside(x, y) { return Math.abs(x - cx) <= W.w.x / 2 + Math.abs(pullX.x) * S.stretchX + 4 && y >= 0 && y <= W.h.x + pullY.x + 4 }
+window.addEventListener('pointermove', (e) => {
+  const r = stage.getBoundingClientRect()
+  const x = e.clientX - r.left, y = e.clientY - r.top
+  mouse = [x, y]
+  hover = inside(x, y) ? 1 : 0
+  document.body.style.cursor = hover ? 'pointer' : ''
+})
+// ---- pull: rubber band while dragging, underdamped spring back, gestures on release
+const pullX = new Spring(0), pullY = new Spring(0)
+let drag = null              // { x0, y0, dx, dy, moved, samples: [[t, x, y]] }
+let pullArmed = ''           // '' | 'peek' | 'panel' | 'close' while past a threshold
+const pullHint = document.getElementById('pullhint')
+const rubberBand = (d, L) => L <= 0 ? 0 : Math.sign(d) * (1 - 1 / (Math.abs(d) * S.rubber / L + 1)) * L
+const busy = () => ['thinking', 'speaking', 'acting'].includes(phase)
+const upAt = () => S.pullUp * 0.5
+window.addEventListener('pointerdown', (e) => {
+  if (mode === 'panel' && !hover && !e.target.closest?.('.panel') && !e.target.closest?.('.sheet')) { pullClose(true); return }  // click outside
+  if (!hover || spaceDown || e.target.closest?.('.panel')) return
+  // inside the panel only the header / empty areas start a pull; lists, buttons and the input keep their own clicks
+  if (e.target.closest?.('.sheet-list, .sheet input, .sheet button')) return
+  press.target = 1
+  drag = { x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, moved: false, axis: 'y', samples: [[performance.now(), e.clientX, e.clientY]] }
+})
+window.addEventListener('pointermove', (e) => {
+  if (!drag) return
+  drag.dx = e.clientX - drag.x0; drag.dy = e.clientY - drag.y0
+  if (!drag.moved && Math.hypot(drag.dx, drag.dy) > 4) { drag.moved = true; drag.axis = Math.abs(drag.dx) > Math.abs(drag.dy) ? 'x' : 'y'; press.target = 0 }
+  const now = performance.now()
+  drag.samples.push([now, e.clientX, e.clientY])
+  while (drag.samples.length > 2 && now - drag.samples[0][0] > 90) drag.samples.shift()
+})
+window.addEventListener('pointerup', (e) => {
+  if (!drag) return
+  const d = drag; drag = null
+  press.target = 0
+  if (!d.moved) { clickFlow(); return }
+  d.samples.push([performance.now(), e.clientX, e.clientY])
+  const a = d.samples[0], b = d.samples[d.samples.length - 1]
+  const dt = Math.max(0.016, (b[0] - a[0]) / 1000)
+  const vx = (b[1] - a[1]) / dt, vy = (b[2] - a[2]) / dt
+  // the pointer's speed carries into the spring: a fling overshoots more
+  pullX.v += Math.max(-1500, Math.min(1500, vx * 0.35)); pullY.v += Math.max(-1500, Math.min(1500, vy * 0.35))
+  const it = intent(d.dy, pullY.x, vy)
+  if (it === 'peek' || it === 'panel') pullOpen(it)
+  else if (it === 'close') pullClose()
+  setArmed('')
+})
+// What a release would do right now. Two stops: a short pull peeks at the last reply, a long pull (or pulling an
+// already open island) opens the panel. Up closes one level at a time.
+function intent(rawDy, py, vy) {
+  if (py <= -upAt() || vy < -S.fling) return 'close'
+  if (mode === 'panel') return ''
+  if (!(py >= S.openAt * S.pullLimitY || vy > S.fling)) return ''
+  if (mode === 'none' && cardSpec?.pill) return rawDy >= S.panelAt || vy > S.fling * 2 ? 'panel' : 'peek'
+  return 'panel'
+}
+function setArmed(a) {
+  if (a === pullArmed) return
+  if (a) W.h.v += 160                                              // little jelly pulse when the threshold is crossed
+  pullArmed = a
+  if (a) pullHint.textContent = a === 'peek' ? 'Release to open' : a === 'panel' ? 'Release for panel' : mode === 'panel' ? 'Release to close' : busy() ? 'Release to stop' : 'Release to close'
+  pullHint.classList.toggle('on', !!a)
+}
+let pullTimer = 0
+function showPeek() {
+  mode = 'peek'
+  const r = REPLIES[0]
+  swapCard({ pill: false, html: `<div class="exp">${hdr('Jorvis', r.reply, false, '')}</div>` })
+  clearTimeout(pullTimer)
+  pullTimer = setTimeout(() => { if (mode === 'peek') { mode = 'none'; if (phase === 'idle') swapCard(contentFor('idle')) } }, 4000)
+}
+function pullOpen(to) {
+  flowTimers.forEach(clearTimeout); clearTimeout(pullTimer)
+  if (to === 'panel') return openPanel()
+  if (cardSpec?.pill) showPeek()
+}
+function pullClose(outside = false) {
+  flowTimers.forEach(clearTimeout); clearTimeout(pullTimer)
+  if (mode === 'panel' && !outside) { showPeek(); return }       // one level at a time
+  mode = 'none'
+  setPhase('idle')
+}
+
+/* ================================================================ panel (pull-down sheet) */
+// Icons: Lucide v0.516.0 (https://lucide.dev, ISC license), inline so the playground needs no network
+const IC = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`
+const ICON = {
+  plus: IC(`<path d="M5 12h14" /> <path d="M12 5v14" />`),
+  mic: IC(`<path d="M12 19v3" /> <path d="M19 10v2a7 7 0 0 1-14 0v-2" /> <rect x="9" y="2" width="6" height="13" rx="3" />`),
+  micoff: IC(`<line x1="2" x2="22" y1="2" y2="22" /> <path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-2" /> <path d="M5 10v2a7 7 0 0 0 12 5" /> <path d="M15 9.34V5a3 3 0 0 0-5.68-1.33" /> <path d="M9 9v3a3 3 0 0 0 5.12 2.12" /> <line x1="12" x2="12" y1="19" y2="22" />`),
+  bolt: IC(`<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" />`),
+  copy: IC(`<rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />`),
+  check: IC(`<path d="M20 6 9 17l-5-5" />`),
+  replay: IC(`<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" />`),
+  speak: IC(`<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z" /> <path d="M16 9a5 5 0 0 1 0 6" /> <path d="M19.364 18.364a9 9 0 0 0 0-12.728" />`),
+  send: IC(`<path d="m5 12 7-7 7 7" /> <path d="M12 19V5" />`),
+  timer: IC(`<line x1="10" x2="14" y1="2" y2="2" /> <line x1="12" x2="15" y1="14" y2="11" /> <circle cx="12" cy="14" r="8" />`),
+  file: IC(`<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /> <path d="M14 2v4a2 2 0 0 0 2 2h4" /> <path d="M10 9H8" /> <path d="M16 13H8" /> <path d="M16 17H8" />`),
+  x: IC(`<path d="M18 6 6 18" /> <path d="m6 6 12 12" />`),
+  bulb: IC(`<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" /> <path d="M9 18h6" /> <path d="M10 22h4" />`),
+  compose: IC(`<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /> <path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z" />`),
+  wave: IC(`<path d="M2 10v3" /> <path d="M6 6v11" /> <path d="M10 3v18" /> <path d="M14 8v7" /> <path d="M18 5v13" /> <path d="M22 10v3" />`),
+  out: IC(`<path d="M7 7h10v10" /> <path d="M7 17 17 7" />`),
+  spark: IC(`<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z" /> <path d="M20 3v4" /> <path d="M22 5h-4" /> <path d="M4 17v2" /> <path d="M5 18H3" />`),
+  chev: IC(`<path d="m6 9 6 6 6-6" />`),
+}
+const SHEET = {
+  yolo: false, muted: false, mic: 0, mics: ['MicStream', 'Built-in mic', 'Headset mic'],
+  timers: [{ id: 1, label: 'tea', due: Date.now() + 90000 }], files: [{ name: 'summary.md' }],
+  turns: [
+    { u: 'Open Downloads and find the most recent PDF', j: 'The newest PDF in Downloads is the Q3 field report, saved yesterday at 4 p.m.', steps: ['Listed Downloads', 'Found Q3-report.pdf'] },
+    { u: 'Summarize it and save the summary', j: 'Done. It covers Q3 field results: output up twelve percent, two sites delayed. I saved it as summary.md.', steps: ['Read Q3-report.pdf', 'Saved summary.md'] },
+  ],
+}
+const POOL = ['Sure. Nothing is selected, so I looked at your Downloads folder: eleven files, newest is the Q3 report.', 'Okay, done. Anything else?', 'I could not find that. Want me to search the whole Documents folder?']
+let poolN = 0
+const hx = (t) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+const fmt = (t) => { const sec = Math.max(0, Math.round((t.due - Date.now()) / 1000)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0') }
+function turnHtml(t) {
+  const used = (t.steps || []).length ? `<div class="used">${ICON.check}<span>${(t.steps || []).map(hx).join(' · ')}</span></div>` : ''
+  const tools = t.j ? `<div class="tools"><button class="ibtn sm" data-act="copy" data-tip="Copy">${ICON.copy}</button><button class="ibtn sm" data-act="hear" data-tip="Hear again">${ICON.speak}</button></div>` : ''
+  return `<div class="turn"><div class="ub">${hx(t.u)}</div>${used}` +
+    (t.j ? `<div class="jv">${hx(t.j)}</div>${tools}` : `<div class="jv shimmer">Thinking…</div>`) + `</div>`
+}
+function timersHtml() {
+  return SHEET.timers.map((t) => `<div class="tcard" data-tid="${t.id}"><span class="ti">${ICON.timer}</span><span class="tx"><b data-t="${t.id}">${fmt(t)}</b><small>${hx(t.label)}</small></span><button class="ibtn sm" data-act="tcancel" data-tip="Cancel">${ICON.x}</button></div>`).join('') +
+    SHEET.files.map((f) => `<div class="tcard file"><span class="ti">${ICON.file}</span><span class="tx"><b>${hx(f.name)}</b><small>Created just now</small></span><button class="ibtn sm" data-act="open" data-tip="Open">${ICON.out}</button></div>`).join('')
+}
+function sheetHtml() {
+  return `<div class="exp sheet">
+    <div class="shead">
+      <div class="orb"></div>
+      <div class="ttl"><div class="lbl">Jorvis <span class="ybadge" ${SHEET.yolo ? '' : 'hidden'}>YOLO</span></div>
+        <button class="micsel" data-act="mic" data-tip="Change microphone">${ICON.mic}<span data-micname>${SHEET.mics[SHEET.mic]}</span>${ICON.chev}</button></div>
+      <div class="ibtns">
+        <button class="ibtn ${SHEET.muted ? 'on' : ''}" data-act="mute" data-tip="${SHEET.muted ? 'Unmute microphone' : 'Mute microphone'}">${SHEET.muted ? ICON.micoff : ICON.mic}</button>
+        <button class="ibtn warn ${SHEET.yolo ? 'on' : ''}" data-act="yolo" data-tip="YOLO: skip confirmations">${ICON.bolt}</button>
+        <button class="ibtn" data-act="new" data-tip="New session">${ICON.compose}</button>
+      </div>
+    </div>
+    <div class="strip">${timersHtml()}</div>
+    <div class="sheet-list">${SHEET.turns.map(turnHtml).join('')}</div>
+    <button class="sug" data-act="sug" data-text="Summarize this page">${ICON.spark}<span>Summarize this page</span></button>
+    <div class="comp">
+      <button class="cbtn" data-act="attach" data-tip="Attach a file">${ICON.plus}</button>
+      <input placeholder="Message Jorvis" autocomplete="off" spellcheck="false">
+      <button class="cbtn dictate" data-act="dictate" data-tip="Talk instead">${ICON.wave}</button>
+      <button class="cbtn send" data-act="send" data-tip="Send">${ICON.send}</button>
+      <input type="file" hidden>
+    </div>
+    <div class="dropov">Drop a file to ask about it</div>
+  </div>`
+}
+const $in = (sel) => content.querySelector(sel)
+const scrollList = () => { const l = $in('.sheet-list'); if (l) l.scrollTop = l.scrollHeight }
+const remeasure = () => { if (card) measureH = Math.max(36, card.offsetHeight) }
+function openPanel() {
+  mode = 'panel'
+  swapCard({ pill: false, html: sheetHtml() })
+  requestAnimationFrame(() => { scrollList(); remeasure() })
+  setTimeout(() => $in('.comp input:not([type=file])')?.focus({ preventScroll: true }), 260)
+}
+function sendPrompt(text) {
+  text = (text || '').trim(); if (!text || mode !== 'panel') return
+  const list = $in('.sheet-list'); const input = $in('.comp input:not([type=file])')
+  list.insertAdjacentHTML('beforeend', turnHtml({ u: text, j: null }))
+  const mine = list.lastElementChild
+  input.value = ''; $in('.comp').classList.remove('has')
+  scrollList(); remeasure(); W.h.v += 120
+  setTimeout(() => {
+    if (!mine.isConnected) return
+    const t = { u: text, j: POOL[poolN++ % POOL.length], steps: [] }
+    SHEET.turns.push(t)
+    mine.outerHTML = turnHtml(t)
+    scrollList(); remeasure()
+  }, 1100)
+}
+content.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]'); if (!b || mode !== 'panel') return
+  const act = b.dataset.act
+  if (act === 'new') { SHEET.turns = []; $in('.sheet-list').innerHTML = ''; remeasure(); W.h.v -= 160 }
+  else if (act === 'mic') { SHEET.mic = (SHEET.mic + 1) % SHEET.mics.length; $in('[data-micname]').textContent = SHEET.mics[SHEET.mic] }
+  else if (act === 'mute') { SHEET.muted = !SHEET.muted; b.classList.toggle('on', SHEET.muted); b.innerHTML = SHEET.muted ? ICON.micoff : ICON.mic; b.dataset.tip = SHEET.muted ? 'Unmute microphone' : 'Mute microphone' }
+  else if (act === 'yolo') { SHEET.yolo = !SHEET.yolo; b.classList.toggle('on', SHEET.yolo); $in('.ybadge').hidden = !SHEET.yolo }
+  else if (act === 'send') sendPrompt($in('.comp input').value)
+  else if (act === 'sug') sendPrompt(b.dataset.text)
+  else if (act === 'attach') $in('.comp input[type=file]').click()
+  else if (act === 'dictate') closeToVoice()
+  else if (act === 'copy') { b.innerHTML = ICON.check; setTimeout(() => { b.innerHTML = ICON.copy }, 1000) }
+  else if (act === 'hear') { b.classList.add('play'); setTimeout(() => b.classList.remove('play'), 1300) }
+  else if (act === 'tcancel') { SHEET.timers = SHEET.timers.filter((t) => t.id !== +b.closest('[data-tid]').dataset.tid); b.closest('.tcard').remove(); remeasure() }
+})
+content.addEventListener('change', (e) => {
+  if (!e.target.matches?.('.comp input[type=file]')) return
+  const f = e.target.files?.[0]; if (!f) return
+  const input = $in('.comp input:not([type=file])'); input.value = `About ${f.name}: `; input.dispatchEvent(new Event('input', { bubbles: true })); input.focus()
+})
+content.addEventListener('keydown', (e) => { if (e.target.matches?.('.comp input:not([type=file])') && e.key === 'Enter') sendPrompt(e.target.value) })
+// ChatGPT-style composer: the talk button is shown while the field is empty, the send button once there is text
+content.addEventListener('input', (e) => { if (e.target.matches?.('.comp input:not([type=file])')) $in('.comp').classList.toggle('has', !!e.target.value.trim()) })
+// drop a file on the open panel: the prompt bar is prefilled
+content.addEventListener('dragover', (e) => { if (mode !== 'panel') return; e.preventDefault(); $in('.sheet')?.classList.add('drop') })
+content.addEventListener('dragleave', (e) => { if (!content.contains(e.relatedTarget)) $in('.sheet')?.classList.remove('drop') })
+content.addEventListener('drop', (e) => {
+  if (mode !== 'panel') return
+  e.preventDefault(); $in('.sheet')?.classList.remove('drop')
+  const f = e.dataTransfer?.files?.[0]; if (!f) return
+  const input = $in('.comp input:not([type=file])'); input.value = `About ${f.name}: `; input.dispatchEvent(new Event('input', { bubbles: true })); input.focus()
+})
+function closeToVoice() { mode = 'none'; setPhase('listening'); flowTimers.push(setTimeout(() => setPhase('thinking'), 2500), setTimeout(() => setPhase('speaking'), 3700), setTimeout(() => setPhase('idle'), 7700)) }
+setInterval(() => { if (mode !== 'panel') return; for (const t of SHEET.timers) { const el = content.querySelector(`[data-t="${t.id}"]`); if (el) el.textContent = fmt(t) } }, 1000)
+let flowTimers = []
+function clickFlow() {
+  flowTimers.forEach(clearTimeout); flowTimers = []
+  if (phase === 'listening') { setPhase('thinking'); flowTimers.push(setTimeout(() => setPhase('speaking'), 1200), setTimeout(() => setPhase('idle'), 5200)) }
+  else setPhase('listening')
+}
+// Space = push to talk, like the app hotkey
+let spaceDown = false
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' && !spaceDown && !(e.target instanceof HTMLInputElement) && mode !== 'panel') { e.preventDefault(); spaceDown = true; press.target = 1; flowTimers.forEach(clearTimeout); setPhase('listening') }
+  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return
+  if (e.key === 'Escape' && mode === 'panel') { pullClose(); return }
+  const n = parseInt(e.key, 10); if (n >= 1 && n <= ORDER.length) setPhase(ORDER[n - 1])
+})
+window.addEventListener('keyup', (e) => {
+  if (e.code === 'Space' && spaceDown) { spaceDown = false; press.target = 0; setPhase('thinking'); flowTimers.push(setTimeout(() => setPhase('speaking'), 1200), setTimeout(() => setPhase('idle'), 5200)) }
+})
+
+const phasesEl = document.getElementById('phases')
+ORDER.forEach((p, i) => {
+  const b = document.createElement('button'); b.dataset.p = p; b.textContent = `${i + 1} · ${p}`
+  b.onclick = () => { flowTimers.forEach(clearTimeout); setPhase(p) }
+  phasesEl.appendChild(b)
+})
+let autoTimer = 0
+document.getElementById('auto').onchange = (e) => {
+  clearInterval(autoTimer)
+  if (e.target.checked) autoTimer = setInterval(() => setPhase(ORDER[(ORDER.indexOf(phase) + 1) % ORDER.length]), 3200)
+}
+document.getElementById('mic').onchange = async (e) => {
+  if (!e.target.checked) { micAnalyser = null; return }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    const ac = new AudioContext(); const src = ac.createMediaStreamSource(stream)
+    micAnalyser = ac.createAnalyser(); micAnalyser.fftSize = 512; micBuf = new Float32Array(512); src.connect(micAnalyser)
+  } catch (err) { e.target.checked = false; alert('Microphone unavailable: ' + err.message) }
+}
+
+/* ================================================================ frame loop */
+function voiceLevel(now) {
+  const P = PHASES[phase]
+  if (!P.voice) return 0
+  if (P.voice === 'heart') { const b = (now / 1000) % 1.1; return Math.exp(-b * 9) + 0.6 * Math.exp(-Math.max(0, b - 0.22) * 9) * (b > 0.22) }
+  if (micAnalyser && (P.voice === 'user')) {
+    micAnalyser.getFloatTimeDomainData(micBuf)
+    let s = 0; for (const v of micBuf) s += v * v
+    return Math.min(1, Math.sqrt(s / micBuf.length) * 6)
+  }
+  // synthetic speech envelope: syllables inside words inside phrases
+  const t = now / 1000
+  const syll = Math.max(0, Math.sin(t * 11.3)) ** 2
+  const word = 0.5 + 0.5 * Math.sin(t * 3.1 + Math.sin(t * 1.3))
+  const phrase = Math.sin(t * 0.9) > -0.6 ? 1 : 0.1
+  return Math.min(1, syll * word * phrase * (P.voice === 'jorvis' ? 0.9 : 0.75) + 0.05)
+}
+
+let last = performance.now()
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now
+  const P = PHASES[phase]
+  const target = voiceLevel(now) * S.levelBoost
+  level += (target - level) * (target > level ? 0.45 : 0.12)     // fast attack, slow release
+  document.documentElement.style.setProperty('--level', level.toFixed(3))
+  if (conv.active) convTick(dt)
+
+  // springs
+  hoverS.target = hover
+  const kS = S.stiffness, cS = S.damping
+  hoverS.step(dt, 300, 26); press.step(dt, 700, 30)
+  W.w.target = (cardSpec?.pill ? 148 : 470) + hoverS.x * S.hoverSwell + press.x * S.pressSquish
+  W.h.target = measureH + hoverS.x * S.hoverSwell * 0.33 - press.x * S.pressSquish * 0.4
+  W.w.step(dt, kS, cS); W.h.step(dt, kS, cS); W.r.step(dt, kS, cS); W.x.step(dt, 900, 14)
+  if (drag && drag.moved) {
+    // one axis only: no lean, no rotation
+    pullX.target = drag.axis === 'x' ? rubberBand(drag.dx, S.pullLimitX) : 0
+    pullY.target = drag.axis === 'x' ? 0 : drag.dy >= 0 ? rubberBand(drag.dy, S.pullLimitY) : rubberBand(drag.dy, S.pullUp)
+    pullX.step(dt, 1200, 60); pullY.step(dt, 1200, 60)            // attached to the pointer
+    setArmed(intent(drag.dy, pullY.target, 0))
+  } else {
+    pullX.target = 0; pullY.target = 0
+    const k = S.pullStiffness, c = matchMedia('(prefers-reduced-motion: reduce)').matches ? 2 * Math.sqrt(k) : S.pullDamping
+    pullX.step(dt, k, c); pullY.step(dt, k, c)
+  }
+  dimS.target = S.brightness; glowS.target = S.glow * (1 + level * 0.8); speedS.target = S.flow
+  dimS.step(dt, 120, 22); glowS.step(dt, 120, 22); speedS.step(dt, 60, 16)
+  pal = pal.map((c, i) => c.map((v, j) => v + (palTarget[i][j] - v) * Math.min(1, dt * 6)))
+  pourT = Math.min(1, pourT + dt * 2.6)
+
+  // geometry
+  const py = pullY.x, px = pullX.x
+  const sx = Math.abs(px)
+  const w = Math.max(40, W.w.x + sx * S.stretchX * 2 - Math.max(0, py) * S.neck * 2), h = Math.max(20, W.h.x + py - sx * S.neck)
+  const leanX = 0
+  const bulge = Math.max(-18, Math.min(18, (W.h.v + pullY.v * 0.6) * S.jelly))
+  const pinch = Math.max(-6, Math.min(6, W.w.v * S.pinch))
+  const rim = S.rim + level * S.rimLevel
+  const Wtot = w + 2 * S.shoulder
+  const ox = cx - Wtot / 2 + W.x.x
+  const outer = islandPath(ox, w, h, W.r.x, S.smoothing, S.shoulder, bulge, pinch, leanX)
+  const inner = islandPath(ox, w - 2 * rim, h - rim, Math.max(0.5, W.r.x - rim), S.smoothing, S.shoulder + rim, bulge, pinch, leanX)
+  glCanvas.style.clipPath = `path('${outer}')`
+  body.style.clipPath = `path('${inner}')`
+  content.style.clipPath = `path('${inner}')`
+  if (card) {
+    card.style.left = (cx + W.x.x) + 'px'
+    card.style.translate = `0 ${f(Math.max(0, py) * S.contentFollow)}px`
+  }
+  pullHint.style.transform = `translate(calc(-50% + ${f(cx + W.x.x + leanX)}px), ${f(h + 10)}px)`
+
+  // liquid
+  liquidT += dt * speedS.x * (1 + level * 1.5)
+  if (glOK) {
+    gl.viewport(0, 0, glCanvas.width, glCanvas.height)
+    gl.uniform2f(U.res, glCanvas.width, glCanvas.height)
+    gl.uniform1f(U.t, liquidT)
+    gl.uniform1f(U.level, level)
+    gl.uniform1f(U.dim, dimS.x)
+    gl.uniform1f(U.reveal, easeOut(pourT) * 1.3)
+    pal.forEach((c, i) => gl.uniform3f(U['c' + i], c[0], c[1], c[2]))
+    gl.uniform2f(U.mouse, mouse[0] * dpr, mouse[1] * dpr)
+    gl.uniform1f(U.hover, Math.min(1.6, hoverS.x + Math.hypot(px, py) / 30) * S.follow)
+    gl.drawArrays(gl.TRIANGLES, 0, 6)
+  }
+  // glow = the liquid inside the island shape, blurred outward by CSS
+  glowCtx.setTransform(1, 0, 0, 1, 0, 0)
+  glowCtx.clearRect(0, 0, glowCanvas.width, glowCanvas.height)
+  glowCtx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  glowCtx.save(); glowCtx.clip(new Path2D(outer))
+  if (glOK) glowCtx.drawImage(glCanvas, 0, 0, STAGE_W, STAGE_H)
+  glowCtx.restore()
+  glowCanvas.style.opacity = Math.max(0, Math.min(1, glowS.x)).toFixed(3)
+
+  nextFrame(frame)
+}
+const easeOut = (x) => 1 - (1 - x) ** 3
+let measureH = 36
+// keep measureH in sync with the target height from swapCard
+const _swap = swapCard
+swapCard = function (spec, inPlace) { _swap(spec, inPlace); measureH = W.h.target }
+
+/* ================================================================ captions prototype */
+const REPLIES = [
+  { name: 'Newest PDF (short)', user: 'Open Downloads and find the most recent PDF',
+    reply: 'The newest PDF in Downloads is the Q3 field report, saved yesterday at 4 p.m. It is twelve pages long. Want me to summarize it?' },
+  { name: 'Organize (long sentence)', user: 'Create a new folder and organize these sample files',
+    reply: 'Done. I organized eleven files in Sample files into three folders: Documents for the PDFs and Word files, Images for the photos and screenshots, and Data for the spreadsheets and CSV exports, so everything is easier to find. Nothing was deleted.' },
+  { name: 'Research (abbreviations)', user: 'Find recent news about solid state batteries and save it to a document',
+    reply: 'Solid-state batteries are moving from labs to pilot lines. Toyota, CATL and BYD aim for small-scale EV production by 2027, e.g. in premium models, with mass adoption around 2030. I saved three key points to a document called Solid-State Battery News.' },
+]
+const BARGE = { user: 'Stop. Open my Documents folder instead', reply: 'Okay, stopped. Opening your Documents folder now.' }
+const CONV_HTML = `<div class="exp"><div class="hdr"><div class="orb"></div><div class="ttl"><div class="uline"></div><div class="cmain"></div></div><div class="hbtn"></div></div></div>`
+
+const conv = { active: false, stage: '', t: 0, ex: null, timing: null, recvChars: 0, lastRecvUpdate: 0, estP: 0, trueP: 0,
+               curKey: null, curEl: null, curEnd: -1, linger: 0, lingerTotal: 0, ro: null, locked: new Map() }
+const esc = (t) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))
+const q = (sel) => card && card.querySelector(sel)
+
+function applyCaptionVars() {
+  const r = document.documentElement.style
+  r.setProperty('--c-size', S.capSize + 'px'); r.setProperty('--c-lh', S.capLine)
+  r.setProperty('--u-size', S.userSize + 'px'); r.setProperty('--u-op', S.userOpacity)
+  r.setProperty('--c-fade', S.sentFade + 'ms'); r.setProperty('--c-slide', S.sentSlide + 'px')
+}
+
+/** When each character has been spoken (seconds): word-length based with jitter and pauses at punctuation. */
+function buildTiming(text, rate) {
+  const times = new Float32Array(text.length)
+  let t = 0, j = 1
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    if (ch === ' ') j = 0.8 + Math.random() * 0.4
+    t += j / rate
+    if (/[,;:]/.test(ch)) t += 0.22
+    if (/[.!?]/.test(ch) && (i + 1 >= text.length || text[i + 1] === ' ')) t += 0.42
+    times[i] = t
+  }
+  return { times, total: t }
+}
+
+/** Sentences as [start, end) offsets. Keeps "e.g. in", "3.5" and similar together. */
+function splitSentences(text) {
+  const out = []
+  const re = /[.!?]+["”’)]?(\s+|$)/g
+  let s = 0, m
+  while ((m = re.exec(text))) {
+    const end = m.index + m[0].length
+    const prevWord = text.slice(s, m.index + 1).split(/\s+/).pop()
+    const nextCh = text[end] || ''
+    if (/^(e\.g|i\.e|p\.m|a\.m|dr|mr|mrs|ms|vs|etc|no)\.$/i.test(prevWord) && nextCh && !/[A-Z]/.test(nextCh)) continue
+    out.push({ s, e: end })
+    s = end
+  }
+  if (s < text.length) out.push({ s, e: text.length })
+  return out
+}
+
+let probeEl = null
+const lineMemo = new Map()
+function linesOf(text, width) {
+  const key = `${width}|${S.capSize}|${S.capLine}|${text}`
+  if (lineMemo.has(key)) return lineMemo.get(key)
+  if (!probeEl) { probeEl = document.createElement('div'); probeEl.className = 'cmain'; probeEl.style.cssText = 'position:absolute;visibility:hidden;left:-9999px;top:0'; document.body.appendChild(probeEl) }
+  probeEl.style.width = width + 'px'
+  probeEl.textContent = text
+  const lh = S.capSize * S.capLine
+  const n = Math.max(1, Math.round(probeEl.offsetHeight / lh))
+  lineMemo.set(key, n)
+  return n
+}
+
+/**
+ * Display units: sentences; a sentence longer than maxLines is paged, preferring a clause boundary (, ; :).
+ * Page breaks are stable: words already shown on a page stay there (conv.locked), so text never appears and
+ * then jumps to the next page while the sentence is still streaming in.
+ */
+function unitsOf(text) {
+  const cm = q('.cmain')
+  const width = cm ? cm.clientWidth : 360
+  const units = []
+  for (const sen of splitSentences(text)) {
+    let start = sen.s
+    while (start < sen.e) {
+      const rest = text.slice(start, sen.e)
+      if (linesOf(rest, width) <= S.maxLines) { units.push({ s: start, e: sen.e }); break }
+      const locked = (conv.locked.get(start) || 0) - start
+      let bestClause = -1, bestWord = -1
+      const re = /\s+/g; let m
+      while ((m = re.exec(rest))) {
+        const head = rest.slice(0, m.index)
+        if (linesOf(head, width) > S.maxLines) break
+        bestWord = m.index + m[0].length
+        if (/[,;:]$/.test(head)) bestClause = bestWord
+      }
+      let cut = bestClause > 0 && bestClause >= locked ? bestClause : bestWord
+      if (cut <= 0) cut = rest.length
+      units.push({ s: start, e: start + cut })
+      start += cut
+    }
+  }
+  return units
+}
+
+function wordsHtml(text, from, to) {
+  let html = ''
+  const re = /\S+\s*/g; let m
+  const part = text.slice(from, to)
+  while ((m = re.exec(part))) {
+    const s = from + m.index, e = s + m[0].trimEnd().length
+    html += `<span class="w" data-s="${s}" data-e="${e}">${esc(m[0])}</span>`
+  }
+  return html
+}
+
+function setMain(html) { const cm = q('.cmain'); if (cm) cm.innerHTML = html; conv.curKey = null; conv.curEl = null }
+function setUser(text) { const u = q('.uline'); if (u) u.textContent = text ? `“${text.length > 70 ? '…' + text.slice(-70) : text}”` : '' }
+function setBtn(html) { const b = q('.hbtn'); if (b) b.innerHTML = html }
+
+function startConversation(ex) {
+  stopAuto()
+  flowTimers.forEach(clearTimeout)
+  Object.assign(conv, { active: true, stage: 'listen', t: 0, ex, timing: buildTiming(ex.reply, S.speechRate), recvChars: 0,
+                        lastRecvUpdate: -1, estP: 0, trueP: 0, curKey: null, curEl: null, linger: 0, locked: new Map() })
+  setPhase('listening', { noSwap: true })
+  if (!card || !q('.cmain')) swapCard({ html: CONV_HTML, pill: false })
+  setUser(''); setBtn('')
+  setMain(`<span class="unit">Listening…<span class="hintline">Speak now — release Space to send</span></span>`)
+  if (!conv.ro) conv.ro = new ResizeObserver(() => { if (conv.active && card) measureH = card.offsetHeight })
+  conv.ro.disconnect(); conv.ro.observe(card)
+}
+
+function stopConversation() { conv.active = false; conv.ro?.disconnect() }
+function stopAuto() { const a = document.getElementById('auto'); if (a.checked) { a.checked = false; a.onchange({ target: a }) } }
+
+function interrupt() {
+  if (!conv.active || conv.stage !== 'speak') return
+  conv.stage = 'cut'; conv.t = 0
+  if (conv.curEl) conv.curEl.classList.add('cut')
+  setBtn('')
+}
+
+function convTick(dt) {
+  conv.t += dt
+  const ex = conv.ex
+  if (conv.stage === 'listen') {
+    const words = ex.user.split(' ')
+    const n = Math.min(words.length, Math.floor(Math.max(0, conv.t - 0.6) * 3.2))
+    if (n > 0 && conv.shownUser !== n) {
+      conv.shownUser = n
+      setMain(`<span class="unit live">${esc(words.slice(0, n).join(' '))}</span>`)
+    }
+    if (n >= words.length && conv.t > 0.6 + words.length / 3.2 + 0.5) {
+      conv.stage = 'think'; conv.t = 0; conv.shownUser = 0
+      setPhase('thinking', { noSwap: true })
+      setUser(ex.user)
+      setMain(`<span class="unit"><span class="shimmer">Thinking…</span></span>`)
+    }
+  } else if (conv.stage === 'think') {
+    if (conv.t > 1.0) {
+      conv.stage = 'speak'; conv.t = 0
+      setPhase('speaking', { noSwap: true })
+      setBtn(STOP)            // "Thinking…" stays until the first reply sentence replaces it
+    }
+  } else if (conv.stage === 'speak' || conv.stage === 'linger') {
+    const { times, total } = conv.timing
+    const played = Math.min(total, conv.t)
+    const recvSec = Math.min(total, played + S.bufferAhead)
+    // text arrives in bursts of whole words, ~4x a second (like Gemini's transcript deltas)
+    if (conv.t - conv.lastRecvUpdate > 0.25) {
+      conv.lastRecvUpdate = conv.t
+      const until = recvSec + S.textLead
+      let n = 0
+      while (n < times.length && times[n] <= until) n++
+      while (n < ex.reply.length && ex.reply[n] !== ' ') n++
+      conv.recvChars = Math.max(conv.recvChars, n)
+    }
+    const chars = conv.recvChars
+    conv.estP = recvSec > 0 ? Math.min(chars, chars * played / recvSec) : 0
+    if (played >= total) conv.estP = ex.reply.length
+    let tp = 0
+    while (tp < times.length && times[tp] <= played) tp++
+    conv.trueP = tp
+    renderReply(ex.reply.slice(0, chars))
+    if (conv.stage === 'speak' && played >= total) {
+      conv.stage = 'linger'; conv.t = total
+      setPhase('idle', { noSwap: true })
+      setBtn('')
+      const last = conv.curEl ? conv.curEl.textContent.length : 40
+      conv.lingerTotal = conv.linger = Math.min(S.lingerMax, S.lingerBase + last / S.lingerCps)
+    }
+    if (conv.stage === 'linger') {
+      if (!hover) conv.linger -= dt                      // never collapse while the pointer is on the island
+      if (conv.linger <= 0) { stopConversation(); setPhase('idle') }
+    }
+  } else if (conv.stage === 'cut') {
+    if (conv.t > 0.5) {
+      Object.assign(conv, { ex: BARGE, stage: 'listen', t: 0, timing: buildTiming(BARGE.reply, S.speechRate), recvChars: 0, lastRecvUpdate: -1, estP: 0, locked: new Map() })
+      setPhase('listening', { noSwap: true })
+      setUser('')
+      setMain(`<span class="unit">Listening…</span>`)
+    }
+  }
+  debugLine()
+}
+
+function renderReply(text) {
+  const cm = q('.cmain')
+  if (!cm || !text) return
+  const units = unitsOf(text)
+  let u = units[0]
+  for (const x of units) if (x.s <= conv.estP) u = x
+  const key = u.s
+  if (key !== conv.curKey) {
+    for (const old of [...cm.children]) {   // previous sentence, or the "Thinking…" placeholder
+      old.classList.add('out')
+      setTimeout(() => old.remove(), S.sentFade + 40)
+    }
+    const el = document.createElement('span')
+    el.className = 'unit in'
+    el.innerHTML = wordsHtml(text, u.s, u.e)
+    cm.appendChild(el)
+    setTimeout(() => el.classList.remove('in'), 16)
+    conv.curKey = key; conv.curEl = el; conv.curEnd = u.e
+  } else if (u.e !== conv.curEnd) {
+    conv.curEl.innerHTML = wordsHtml(text, u.s, u.e)   // the sentence is still arriving
+    conv.curEnd = u.e
+  }
+  conv.locked.set(u.s, Math.max(conv.locked.get(u.s) || 0, u.e))
+  const karaoke = S.captions === 'karaoke' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  for (const w of conv.curEl.children) {
+    const s = +w.dataset.s, e = +w.dataset.e
+    const prog = karaoke ? Math.max(0, Math.min(1, (conv.estP - s) / Math.max(1, e - s + S.softEdge))) : 1
+    w.style.opacity = (S.dimText + (1 - S.dimText) * prog).toFixed(3)
+    w.classList.toggle('truth', S.truth === 'on' && conv.trueP >= s && conv.trueP < e + 1)
+  }
+}
+
+function debugLine() {
+  const d = document.getElementById('debug')
+  if (!conv.active) { d.textContent = ''; return }
+  const rate = S.speechRate
+  const drift = (conv.estP - conv.trueP) / rate
+  d.textContent = `stage ${conv.stage}  t ${conv.t.toFixed(1)}s\n` +
+    (conv.timing ? `received ${conv.recvChars}/${conv.ex.reply.length} chars  estimated ${conv.estP.toFixed(0)}  true ${conv.trueP}  drift ${drift >= 0 ? '+' : ''}${drift.toFixed(2)}s\n` : '') +
+    (conv.stage === 'linger' ? `collapse in ${Math.max(0, conv.linger).toFixed(1)}s of ${conv.lingerTotal.toFixed(1)}s${hover ? '  (paused: hovering)' : ''}` : '')
+}
+
+const replySel = document.getElementById('reply')
+REPLIES.forEach((r, i) => { const o = document.createElement('option'); o.value = i; o.textContent = r.name; replySel.appendChild(o) })
+document.getElementById('run').onclick = () => startConversation(REPLIES[+replySel.value])
+document.getElementById('interrupt').onclick = interrupt
+// manual state buttons end the simulated conversation
+document.getElementById('phases').addEventListener('click', () => stopConversation(), true)
+window.addEventListener('keydown', (e) => { if (e.key === 'r' && !(e.target instanceof HTMLInputElement)) startConversation(REPLIES[+replySel.value]); if (e.key === 'i') interrupt() })
+
+/* ================================================================ boot */
+applyCaptionVars()
+buildPanel()
+document.documentElement.style.setProperty('--glow-blur', S.glowBlur + 'px')
+const params = new URLSearchParams(location.hash.slice(1))
+setPhase(params.get('phase') && PHASES[params.get('phase')] ? params.get('phase') : 'idle')
+if (params.get('scope')) { scope = params.get('scope'); refreshPanel() }
+if (params.get('hover') === '1') { hover = 1; mouse = [cx + 120, 30] }
+if (params.get('run')) setTimeout(() => startConversation(REPLIES[+params.get('run') || 0]), 400)
+if (params.get('auto') === '1') { const a = document.getElementById('auto'); a.checked = true; a.onchange({ target: a }) }
+window.addEventListener('hashchange', () => { const p = new URLSearchParams(location.hash.slice(1)).get('phase'); if (PHASES[p]) setPhase(p) })
+nextFrame(frame)
+</script>
+</body>

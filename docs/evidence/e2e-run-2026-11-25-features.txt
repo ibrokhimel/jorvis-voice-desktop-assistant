@@ -1,0 +1,63 @@
+Jorvis feature expansion - synthesized-speech e2e, 2026-11-25
+Real backend + Gemini (gemini-3.8-live). Clips made with backend/scripts/make_clips.py (Windows SAPI).
+Unit tests: cd backend; uv run pytest -q -> 101 passed (was 28)
+Image probe (backend/scripts/image_probe.py): recognised test image ("red", "BANANA") via realtime video blob and via client content.
+
+>>> 15-snap
+    heard : "Put Notepad on the left side of the screen."
+    tool  : window_action snap_left
+    jorvis: "I've snapped Notepad to the left side of your screen."
+    result: PASS
+
+>>> 16-volume
+    heard : "Set the volume to thirty percent."
+    tool  : set_volume 30
+    jorvis: "The volume has been set to 30%."
+    result: PASS (volume restored afterwards)
+
+>>> 17-status
+    heard : "How much battery do I have, and which Wi-Fi am I connected to?"
+    tool  : system_status
+    jorvis: "You don't have a battery, and your computer is not connected to Wi Fi."
+    result: PASS (desktop PC on Ethernet)
+
+>>> 18-timer
+    heard : "Set a timer for ten seconds called tea."
+    tool  : set_timer 10 s (label transcribed as "T")
+    event : timer_due fired 10 s later
+    result: PASS
+
+>>> 19-type
+    heard : "Type this into Notepad: Meeting notes for Thursday."
+    tool  : type_text window=Notepad
+    jorvis: "I've typed that into Notepad."
+    result: PASS
+
+>>> 20-web
+    heard : "Read the web page example dot com and tell me what it says."
+    tool  : read_web_page
+    jorvis: correct summary of example.com
+    result: PASS
+
+>>> 21-screen
+    heard : "Look at the active window and tell me what it shows."
+    tools : look_at_screen, read_window_text
+    jorvis: described the Notepad test file correctly
+    result: PASS
+
+>>> 22-clipboard
+    heard : "What's in my clipboard right now?"
+    tool  : read_clipboard
+    jorvis: read the test text back
+    result: PASS (clipboard restored afterwards)
+
+>>> 23-app
+    heard : "Open the Paint app."
+    tool  : launch_installed_app "Paint"
+    result: PASS
+
+>>> 14-silence (silent clip)
+    jorvis: immediate "I didn't hear anything. Check the microphone..." (peak 0)
+    result: PASS
+
+Not yet verified live: karaoke timing against real Gemini speech; hover-pause of caption collapse; read_browser_page against a live browser; YOLO end-to-end by voice (unit-tested only).

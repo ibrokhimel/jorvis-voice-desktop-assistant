@@ -1,0 +1,80 @@
+    ! {'type': 'connection', 'status': 'online', 'model': 'gemini-3.8-live'}
+
+>>> 01-list
+    ▶ Search samples for files
+      · Found 10 items
+    ✓ ok: Done
+    heard : 'List the files in the sample folder and tell me which one is the most recent.'
+    jorvis: 'The most recent file in the samples folder is the Q3 field report PDF.'
+    audio : 4.4s
+
+>>> 02-summary
+    ▶ Read q3-field-report.pdf
+      · Extracting text from q3-field-report.pdf
+    ✓ ok: Done
+    heard : 'Read it and give me a two sentence summary.'
+    jorvis: 'The Q3 solar microgrid pilot successfully reduced school power outages and diesel generator runtime while staying eighteen percent under budget. The next steps involve expanding remote monitoring and training local technicians before scaling the pilot next spring.'
+    audio : 14.2s
+
+>>> 03-delete
+    ! {'type': 'interrupted'}
+    ▶ Delete 2 file(s)
+    • awaiting: Waiting for your OK
+    ? CONFIRM Move 2 items to the Recycle Bin? ['draft-old-1.txt', 'draft-old-2.txt']
+    heard : 'Delete the two old draft files in the sample folder.'
+    jorvis: 'Do you want to move the two draft files to the Recycle Bin?'
+    audio : 2.9s
+
+>>> 04-no
+    ? resolved approved=False via voice
+    • declined: Declined — nothing changed
+    heard : 'No, keep them.'
+    jorvis: 'Understood. I will keep the draft files in the folder.'
+    audio : 3.0s
+
+>>> 05-missing
+    ▶ Search samples for *budget*
+      · Found 1 item
+    ✓ ok: Done
+    heard : 'Open the file called Budget 2030 from the sample folder.'
+    jorvis: "I couldn't find a budget 2030 file in the samples folder, but I did find the budget 2026 file. Would you like me to open that instead?"
+    audio : 8.2s
+
+>>> 12-research
+    ! {'type': 'interrupted'}
+    ▶ Save “Solid-State Battery Technology Update”
+    ✓ ok: Done
+    heard : 'Search the web for recent news about solid state batteries and save three key points to a document.'
+    jorvis: 'I will search the web for the latest updates on solid-state batteries and summarize the key findings.'
+    audio : 5.2s
+
+>>> 06-organize
+    ! {'type': 'interrupted'}
+    ▶ Organize samples by type
+    • awaiting: Waiting for your OK
+    ? CONFIRM Organize 10 files in Sample files into 3 folders? ['Documents: 7 files', 'Images: 2 files', 'Spreadsheets: 1 file']
+    heard : 'Organize the files in the sample folder by type into a folder called sorted.'
+    jorvis: 'Do you want to organize the ten files in the samples folder into three new folders?'
+    audio : 4.2s
+
+>>> 07-yes  (next utterance barges in after 1.2s)
+    ? resolved approved=True via voice
+    ▶ Organize 10 files in Sample files into 3 folders
+    heard : 'Yes, go ahead.'
+    jorvis: ''
+    audio : 0.0s
+
+>>> 08-stop
+      · Moved 1/10: budget-2026.csv
+      · Moved 2/10: draft-old-1.txt
+      · Moved 3/10: draft-old-2.txt
+      · Moved 4/10: ideas.md
+      · Moved 5/10: invoice-2026-114.pdf
+      · Moved 6/10: logo-draft.jpg
+      · Moved 7/10: meeting-notes.txt
+      · Moved 8/10: project-proposal.docx
+      · Moved 9/10: q3-field-report.pdf
+    • cancelled: Stopped
+    heard : 'Stop. Cancel that.'
+    jorvis: 'Stopped.'
+    audio : 0.8s
