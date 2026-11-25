@@ -1,0 +1,10 @@
+[
+ "This is Jorvis, a voice-first desktop assistant that lives in a Dynamic Island at the top of your screen.",
+ "The goal: not a chatbot with voice input. You speak a request, and real actions happen on your desktop.",
+ "Hold the push-to-talk key and speak. The island always shows what Jorvis is doing: listening, thinking, acting, speaking, or waiting for you. You can interrupt it at any moment.",
+ "Behind the island, Gemini Live streams audio in both directions. Forty-two tools open folders, read and summarize documents, organize files, search the web and ask FreeCAD which project is open. A multi-step request runs as a visible checklist.",
+ "Sensitive actions, like moving or deleting files, ask for your confirmation first. Yolo mode skips the questions if you choose, and Stop cancels whatever is running.",
+ "You can even pull the island down like a physical object, with rubber-band and spring physics. A long pull opens a panel: the session history, a text field to type instead of talk, quick controls, timers, and the files Jorvis just created.",
+ "One hundred and six automated tests pass. The app was also checked with real mouse and keyboard input, and with synthesized speech scenarios.",
+ "Limitations and next steps are written in the readme. Jorvis: say it, and it happens."
+]

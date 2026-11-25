@@ -1,6 +1,6 @@
 # Jorvis — Voice-Controlled Desktop Assistant (Task 2)
 
-**Status:** working end-to-end on Windows 11 (voice loop, 42 desktop/system/web/screen/FreeCAD tools plus Google Search grounding, confirmations, optional YOLO mode, barge-in, cancellation, a pull-down panel with typed prompts and session history). 106 unit tests pass; 9 synthesized-speech scenarios passed on 2026-11-25, and the panel was checked in the real app with real mouse and keyboard input. Run from source; no installer. Automated demo video: `demo/jorvis-demo.mp4`; a narrated live demo is still to be recorded.
+**Status:** working end-to-end on Windows 11 (voice loop, 42 desktop/system/web/screen/FreeCAD tools plus Google Search grounding, confirmations, optional YOLO mode, barge-in, cancellation, a pull-down panel with typed prompts and session history). 106 unit tests pass; 9 synthesized-speech scenarios passed on 2026-11-25, and the panel was checked in the real app with real mouse and keyboard input. Run from source; no installer. Presentation video: `demo/jorvis-presentation.mp4` (embedded below); automated screen recording: `demo/jorvis-demo.mp4`; a live demo with a human voice is still to be recorded.
 
 ## What it is
 
@@ -8,8 +8,14 @@ Jorvis is a push-to-talk voice assistant that lives in a black, Dynamic-Island-s
 
 ## Demo
 
+**Presentation video** (1 min 39 s): what Jorvis is, how it shows its state, the tools, confirmations, the pull-down panel and the testing. Narration by Gemini text-to-speech, background music "Meditating Beat" (FreePD, CC0), built with Remotion ([`demo/presentation/`](demo/presentation/)).
+
+<video src="demo/jorvis-presentation.mp4" controls muted width="100%"></video>
+
+*If the player does not load, open [`demo/jorvis-presentation.mp4`](demo/jorvis-presentation.mp4) directly.*
+
 - Script: [demo/DEMO_SCRIPT.md](demo/DEMO_SCRIPT.md) (3-5 minutes, covers every brief requirement).
-- Video: [`demo/jorvis-demo.mp4`](demo/jorvis-demo.mp4) (2 min 27 s, automated). The real app on a real desktop, driven by **synthesized** voice commands through the dev-only `/driver` socket (`backend/scripts/record_demo.py`). The soundtrack holds the actual audio exchanged: the synthesized commands and Jorvis's Gemini voice, placed as the island plays them. For this recording, file steps were slowed to 800 ms so the spoken "Stop" visibly lands mid-task. It shows: most recent file, follow-up summary, saving a document, organize → confirm card → "yes" → "Stop" (cancelled after 6/11 files), barge-in + redirect, declining a delete (that run also showed a failed step: the drafts had already been moved), and a missing-file answer.
+- Full screen-recorded run: [`demo/jorvis-demo.mp4`](demo/jorvis-demo.mp4) (2 min 27 s, automated). The real app on a real desktop, driven by **synthesized** voice commands through the dev-only `/driver` socket (`backend/scripts/record_demo.py`). The soundtrack holds the actual audio exchanged: the synthesized commands and Jorvis's Gemini voice, placed as the island plays them. For this recording, file steps were slowed to 800 ms so the spoken "Stop" visibly lands mid-task. It shows: most recent file, follow-up summary, saving a document, organize → confirm card → "yes" → "Stop" (cancelled after 6/11 files), barge-in + redirect, declining a delete (that run also showed a failed step: the drafts had already been moved), and a missing-file answer.
 - A narrated live demo with a human voice is still to be recorded.
 - Sample files: `demo/sample-files/` (regenerate with `demo/make_samples.py`).
 
